@@ -1,23 +1,80 @@
-# Public signatures of SpinMail, written by hand, and shipped in the gem.
-#
-# They describe what the code does, not what we would like it to do: a Spinel build with
-# `--rbs sig` trusts them and emits native code from them, so a wrong signature here is a
-# wrong program there. Keep them in step with lib/: bin/verify validates them with
-# `rbs -I sig validate` and builds the parity test with them under `--strict-rbs` and
-# `-DSP_RBS_CHECK`.
-#
-# A parameter the code checks itself stays typed for its callers, and the check stays in
-# the code: label still raises ArgumentError for nil, which every signed slot accepts.
+# Public signatures of SpinMail, written by hand and shipped in the gem. Keep them in step with
+# lib/: bin/verify validates them and builds the parity test with them.
 module SpinMail
   VERSION: String
 
-  # How many times the library body has run (1 once loaded, whatever the require order).
-  def self.init_count: () -> Integer
+  class Error < StandardError
+  end
 
-  # The name trimmed and upcased, with "!". Raises ArgumentError for nil or a blank name.
-  def self.label: (String name) -> String
+  class PermanentError < Error
+  end
 
-  # The non-empty tags, trimmed, joined with separator. nil tags are skipped. Raises
-  # ArgumentError unless tags is an Array.
-  def self.join_tags: (Array[untyped] tags, ?String separator) -> String
+  class TemporaryError < Error
+  end
+
+  class RelayError < TemporaryError
+  end
+
+  class InvalidAddress < PermanentError
+  end
+
+  class Address
+    PLAIN: Regexp
+
+    attr_reader name: String
+    attr_reader email: String
+
+    def self.parse: (String text) -> Address
+    def initialize: (String email, ?String name) -> void
+    def domain: () -> String
+    def to_s: () -> String
+  end
+
+  class Message
+    RESERVED: Array[String]
+
+    attr_reader from: Address
+    attr_reader to: Address
+    attr_reader subject: String
+    attr_reader message_id: String
+    attr_reader fields: Array[Array[String]]
+    attr_reader body: String
+    attr_accessor signature: String
+
+    def initialize: (from: String, to: String, subject: String, ?text: String, ?html: String,
+                     ?reply_to: String, ?message_id: String, ?headers: Hash[String, String], ?date: Time) -> void
+    def to_s: () -> String
+  end
+
+  # What every delivery has. Write your own class with it for an HTTP mail service.
+  interface _Delivery
+    def deliver: (Message message) -> String
+  end
+
+  class SMTP
+    def initialize: (host: String, ?port: Integer, ?user: String, ?password: String, ?security: Symbol,
+                     ?helo: String, ?open_timeout: Integer, ?read_timeout: Integer) -> void
+    def deliver: (Message message) -> String
+  end
+
+  class FileDelivery
+    def initialize: (String dir) -> void
+    def deliver: (Message message) -> String
+  end
+
+  class TestDelivery
+    attr_reader messages: Array[Message]
+
+    def initialize: () -> void
+    def deliver: (Message message) -> String
+  end
+
+  # require "spin_mail/dkim"
+  class DKIM
+    SEALED: Array[String]
+
+    def self.generate_key: (?Integer bits) -> Array[String]
+    def initialize: (domain: String, selector: String, key: String) -> void
+    def sign: (Message message) -> Message
+  end
 end
