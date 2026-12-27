@@ -1,4 +1,5 @@
-# bin/verify and the mail checks on CRuby and native. Spinel is the revision that Road
+# bin/verify and the mail checks on CRuby and native, with the Spinel that Road pins: Road apps
+# are what usually sends mail.
 name: CI
 
 on:
