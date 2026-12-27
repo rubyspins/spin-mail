@@ -83,10 +83,11 @@ raw = dkim.sign(SpinMail::Message.new(from: "ルビー <a@example.com>", to: "b@
 head, body = raw.split("\r\n\r\n", 2)
 fields = head.to_s.gsub("\r\n ", " ").split("\r\n")
 own = fields.shift.to_s
-puts own.gsub(/bh=[^;]+/, "bh=HASH").sub(/ b=.*/, " b=SIGNATURE")
-signature = own[/ b=(.*)\z/, 1].to_s.delete(" ").unpack1("m0").to_s
+before, _, signed_with = own.rpartition(" b=")
+puts "#{before.gsub(/bh=[^;]+/, "bh=HASH")} b=SIGNATURE"
+signature = signed_with.delete(" ").unpack1("m0").to_s
 signed = fields.map { |field| "#{field.split(":", 2).first.to_s.downcase}:#{field.split(":", 2).last.to_s.gsub(/ +/, " ").strip}" }
-signed << own.sub(/ b=.*\z/, " b=").sub("DKIM-Signature: ", "dkim-signature:")
+signed << "#{before} b=".sub("DKIM-Signature: ", "dkim-signature:")
 key = OpenSSL::PKey::RSA.new(record.split("p=").last.to_s.unpack1("m0").to_s)
 puts "body=#{own[/bh=([^;]+)/, 1] == [OpenSSL::Digest::SHA256.digest(body.to_s)].pack("m0")}"
 puts "signature=#{key.verify(OpenSSL::Digest::SHA256.new, signature, signed.join("\r\n"))}"

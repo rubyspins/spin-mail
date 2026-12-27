@@ -45,7 +45,7 @@ module SpinMail
     def message_id_for(given)
       return "<#{SecureRandom.hex(16)}@#{@from.domain}>" if given.empty?
       id = given.delete_prefix("<").delete_suffix(">")
-      raise ArgumentError, "bad message id: #{given.inspect}" unless id.match?(/\A[!-;=?-~]+@[!-;=?-~]+\z/)
+      raise ArgumentError, "bad message id: #{given.inspect}" unless id.match?(/\A[!-;=?A-~]{1,200}@[!-;=?A-~]{1,253}\z/)
       "<#{id}>"
     end
 
