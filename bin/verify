@@ -220,14 +220,14 @@ def consumer_script(require_spelling, const_name)
   <<~RUBY
     require "#{require_spelling}"
     puts "version=\#{#{const_name}::VERSION}"
-    puts "ascii=\#{#{const_name}.label("ruby")}"
-    puts "unicode=\#{#{const_name}.label("ルビー ruby")}"
-    puts "tags=\#{#{const_name}.join_tags(["ruby", "", "ルビー", nil, "native"])}"
+    message = #{const_name}::Message.new(from: "Ruby <a@example.com>", to: "b@example.com", subject: "ルビー",
+                                        text: "hi", message_id: "1@example.com", date: Time.utc(2026, 12, 27))
+    puts message.to_s
     begin
-      #{const_name}.label("   ")
-      puts "blank_error=missed"
-    rescue ArgumentError => e
-      puts "blank_error=\#{e.message}"
+      #{const_name}::Address.parse("a@example.com\\r\\nRCPT TO:<b@example.com>")
+      puts "address=missed"
+    rescue #{const_name}::InvalidAddress => e
+      puts "address=\#{e.message}"
     end
   RUBY
 end
@@ -392,10 +392,10 @@ Dir.mktmpdir("spin-gem-verify-") do |tmp|
     ver = #{pkg[:const_name]}::VERSION
     raise "Expected version #{pkg[:version]}, got \#{ver}" unless ver == "#{pkg[:version]}"
     oid1 = #{pkg[:const_name]}.object_id
-    c1 = #{pkg[:const_name]}.init_count
+    c1 = $LOADED_FEATURES.count { |f| f.end_with?("/lib/#{pkg[:require_name]}.rb") }
     require "#{pkg[:require_name]}"
     oid2 = #{pkg[:const_name]}.object_id
-    c2 = #{pkg[:const_name]}.init_count
+    c2 = $LOADED_FEATURES.count { |f| f.end_with?("/lib/#{pkg[:require_name]}.rb") }
     raise "Expected same module object" unless oid1 == oid2
     raise "Expected single initialization (1), got \#{c1} -> \#{c2}" unless c1 == 1 && c2 == 1
   RUBY
@@ -407,10 +407,10 @@ Dir.mktmpdir("spin-gem-verify-") do |tmp|
     require "bundler/setup"
     require "#{pkg[:require_name]}"
     oid1 = #{pkg[:const_name]}.object_id
-    c1 = #{pkg[:const_name]}.init_count
+    c1 = $LOADED_FEATURES.count { |f| f.end_with?("/lib/#{pkg[:require_name]}.rb") }
     require "#{pkg[:gem_name]}"
     oid2 = #{pkg[:const_name]}.object_id
-    c2 = #{pkg[:const_name]}.init_count
+    c2 = $LOADED_FEATURES.count { |f| f.end_with?("/lib/#{pkg[:require_name]}.rb") }
     raise "Expected same module object" unless oid1 == oid2
     raise "Expected single initialization (1), got \#{c1} -> \#{c2}" unless c1 == 1 && c2 == 1
   RUBY

@@ -1,9 +1,80 @@
 version=0.1.0
-init_count=1
-ascii=RUBY!
-trimmed=SPINEL!
-unicode=ルビー RUBY!
-tags=ruby · ルビー · native
-empty_tags=
-blank_error=name must not be blank
-nil_error=name must be a non-empty String
+-- text only
+From: Lobsters <nobody@example.com>
+To: ada@example.org
+Subject: Hello
+Date: Sun, 27 Dec 2026 09:30:00 -0000
+Message-ID: <m1@example.com>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: base64
+
+SGkgQWRhLA0KLmRvdA0K
+"Hi Ada,\r\n.dot\r\n"
+same=true
+-- text and html
+From: a@example.com
+To: b@example.com
+Subject: Both
+Date: Sun, 27 Dec 2026 09:30:00 -0000
+Message-ID: ID
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="BOUNDARY"
+
+--BOUNDARY
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: base64
+
+cGxhaW4=
+--BOUNDARY
+Content-Type: text/html; charset=UTF-8
+Content-Transfer-Encoding: base64
+
+PHA+cmljaDwvcD4=
+--BOUNDARY--
+id=true
+-- html only
+true
+<p>ルビー</p>
+-- names and subjects
+Ada <ada@example.org>
+Ada Lovelace <ada@example.org>
+"Lovelace, Ada" <ada@example.org>
+"Ada \"A\" \\ L" <ada@example.org>
+"Lovelace, Ada" <ada@example.org>
+=?UTF-8?B?5p2+5pysIOihjOW8mA==?= <ada@example.org>
+"x <evil@example.net>" <ada@example.org>
+=?UTF-8?B?PT9VVEYtOD9CP2VBPT0/PQ==?= <ada@example.org>
+Subject: =?UTF-8?B?T1JNIOOBruOCs+OCueODiOOCkuaJleOCj+OBmuOBq+OAgee+jg==?=
+ =?UTF-8?B?44GX44GEIFNRTCDjgpLmm7jjgY/jgIJPUk0g44Gu44Kz44K544OI?=
+ =?UTF-8?B?44KS5omV44KP44Ga44Gr44CB576O44GX44GEIFNRTCDjgpLmm7g=?=
+ =?UTF-8?B?44GP44CCT1JNIOOBruOCs+OCueODiOOCkuaJleOCj+OBmuOBqw==?=
+ =?UTF-8?B?44CB576O44GX44GEIFNRTCDjgpLmm7jjgY/jgII=?=
+subject_round_trip=true
+longest=true
+-- replies
+Reply-To: Mod <mod@example.com>
+In-Reply-To: <comment-6@example.com>
+References: <comment-1-with-a-long-name@example.com>
+ <comment-2-with-a-long-name@example.com>
+ <comment-3-with-a-long-name@example.com>
+ <comment-4-with-a-long-name@example.com>
+ <comment-5-with-a-long-name@example.com>
+ <comment-6-with-a-long-name@example.com>
+-- nothing can add a header or a command
+false
+Hi Bcc: evil@example.net
+to=SpinMail::InvalidAddress: not an email address
+to=SpinMail::InvalidAddress: not an email address
+to=SpinMail::InvalidAddress: not an email address
+to=SpinMail::InvalidAddress: not an email address
+to=SpinMail::InvalidAddress: not an email address
+to=SpinMail::InvalidAddress: not an email address
+to=SpinMail::InvalidAddress: not an email address
+to=SpinMail::InvalidAddress: not an email address
+to=SpinMail::InvalidAddress: not an email address
+name="A Bcc: evil@example.net" <a@example.com>
+id=ArgumentError: bad message id: "a\r\nb@c"
+header=ArgumentError: bad header name: "A: b\r\nC"
+reserved=ArgumentError: Bcc can't be set in headers:
+empty=ArgumentError: a message needs text or html
