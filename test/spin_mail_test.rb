@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "spin_mail"
+require "spin_mail/dkim"
 
 def attempt(label)
   puts "#{label}=#{yield}"
@@ -64,3 +65,30 @@ attempt("id") { SpinMail::Message.new(from: "a@example.com", to: "b@example.com"
 attempt("header") { SpinMail::Message.new(from: "a@example.com", to: "b@example.com", subject: "x", text: "x", headers: { "A: b\r\nC" => "x" }).subject }
 attempt("reserved") { SpinMail::Message.new(from: "a@example.com", to: "b@example.com", subject: "x", text: "x", headers: { "Bcc" => "x" }).subject }
 attempt("empty") { SpinMail::Message.new(from: "a@example.com", to: "b@example.com", subject: "x").subject }
+
+puts "-- deliveries"
+outbox = SpinMail::TestDelivery.new
+puts outbox.deliver(SpinMail::Message.new(from: "a@example.com", to: "b@example.com", subject: "Kept", text: "x", message_id: "t@example.com"))
+puts outbox.messages.map { |kept| kept.subject }.inspect
+attempt("host") { SpinMail::SMTP.new(host: "") && "missed" }
+attempt("security") { SpinMail::SMTP.new(host: "localhost", security: :ssl) && "missed" }
+attempt("password without TLS") { SpinMail::SMTP.new(host: "localhost", security: :none, user: "a", password: "b") && "missed" }
+
+puts "-- DKIM"
+pem, record = SpinMail::DKIM.generate_key(1024)
+puts record.start_with?("v=DKIM1; k=rsa; p=")
+dkim = SpinMail::DKIM.new(domain: "example.com", selector: "s1", key: pem)
+raw = dkim.sign(SpinMail::Message.new(from: "ルビー <a@example.com>", to: "b@example.com", subject: "美しい SQL を書く" * 4,
+                                      text: "こんにちは", html: "<p>hi</p>", headers: { "List-Unsubscribe" => "<https://example.com/u>" })).to_s
+head, body = raw.split("\r\n\r\n", 2)
+fields = head.to_s.gsub("\r\n ", " ").split("\r\n")
+own = fields.shift.to_s
+puts own.gsub(/bh=[^;]+/, "bh=HASH").sub(/ b=.*/, " b=SIGNATURE")
+signature = own[/ b=(.*)\z/, 1].to_s.delete(" ").unpack1("m0").to_s
+signed = fields.map { |field| "#{field.split(":", 2).first.to_s.downcase}:#{field.split(":", 2).last.to_s.gsub(/ +/, " ").strip}" }
+signed << own.sub(/ b=.*\z/, " b=").sub("DKIM-Signature: ", "dkim-signature:")
+key = OpenSSL::PKey::RSA.new(record.split("p=").last.to_s.unpack1("m0").to_s)
+puts "body=#{own[/bh=([^;]+)/, 1] == [OpenSSL::Digest::SHA256.digest(body.to_s)].pack("m0")}"
+puts "signature=#{key.verify(OpenSSL::Digest::SHA256.new, signature, signed.join("\r\n"))}"
+puts "changed=#{key.verify(OpenSSL::Digest::SHA256.new, signature, signed.join("\r\n").sub("a@example.com", "e@example.com"))}"
+puts "longest=#{raw.split("\r\n").map { |line| line.length }.max.to_i <= 998}"

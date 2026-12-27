@@ -45,4 +45,34 @@ module SpinMail
                      ?reply_to: String, ?message_id: String, ?headers: Hash[String, String], ?date: Time) -> void
     def to_s: () -> String
   end
+
+  # What every delivery has. Write your own class with it for an HTTP mail service.
+  interface _Delivery
+    def deliver: (Message message) -> String
+  end
+
+  class SMTP
+    def initialize: (host: String, ?port: Integer, ?user: String, ?password: String, ?security: Symbol,
+                     ?helo: String, ?open_timeout: Integer, ?read_timeout: Integer) -> void
+    def deliver: (Message message) -> String
+  end
+
+  class FileDelivery
+    def initialize: (String dir) -> void
+    def deliver: (Message message) -> String
+  end
+
+  class TestDelivery
+    attr_reader messages: Array[Message]
+
+    def initialize: () -> void
+    def deliver: (Message message) -> String
+  end
+
+  # require "spin_mail/dkim"
+  class DKIM
+    def self.generate_key: (?Integer bits) -> Array[String]
+    def initialize: (domain: String, selector: String, key: String) -> void
+    def sign: (Message message) -> Message
+  end
 end

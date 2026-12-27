@@ -28,6 +28,8 @@ Gem::Specification.new do |spec|
     *Dir.glob("sig/**/*.rbs", base: __dir__).sort,
   ].uniq
   spec.require_paths = ["lib"]
+  # Comes with Ruby. Spinel has its own copy.
+  spec.add_dependency "net-smtp", ">= 0.5", "< 1"
   # rbs -I sig validate checks the signatures in sig/ (bin/verify runs it).
   spec.add_development_dependency "rbs", ">= 3.4", "< 5"
 end

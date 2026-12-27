@@ -78,3 +78,16 @@ id=ArgumentError: bad message id: "a\r\nb@c"
 header=ArgumentError: bad header name: "A: b\r\nC"
 reserved=ArgumentError: Bcc can't be set in headers:
 empty=ArgumentError: a message needs text or html
+-- deliveries
+<t@example.com>
+["Kept"]
+host=ArgumentError: SMTP host is empty
+security=ArgumentError: security must be :starttls, :tls or :none
+password without TLS=ArgumentError: a password needs TLS
+-- DKIM
+true
+DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed; d=example.com; s=s1; h=from:to:subject:date:message-id:list-unsubscribe:mime-version:content-type; bh=HASH; b=SIGNATURE
+body=true
+signature=true
+changed=false
+longest=true

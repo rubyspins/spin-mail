@@ -1,0 +1,186 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Sends mail with SpinMail::SMTP to fake servers on this machine, on CRuby and as a native binary,
+# and checks both against the same expected outcomes. Needs spinel on PATH, or --ruby-only.
+require "fileutils"
+require "open3"
+require "openssl"
+require "socket"
+require "tmpdir"
+
+ROOT = File.expand_path("..", __dir__)
+
+# case => [security, user, outcome]
+CASES = {
+  "relay" => ["starttls", "news", "sent <relay@example.com>"],
+  "tls" => ["tls", "news", "sent <tls@example.com>"],
+  "plain" => ["none", "", "sent <plain@example.com>"],
+  "lost_goodbye" => ["none", "", "sent <lost_goodbye@example.com>"],
+  "wrong" => ["starttls", "news", "RelayError"],
+  "other_name" => ["starttls", "news", "RelayError"],
+  "no_tls" => ["starttls", "news", "RelayError"],
+  "injected" => ["starttls", "news", "sent <injected@example.com>"],
+  "silent" => ["starttls", "news", "RelayError"],
+  "closed" => ["starttls", "news", "RelayError"],
+  "greylisted" => ["none", "", "TemporaryError"],
+  "over_quota" => ["none", "", "TemporaryError"],
+  "lost_answer" => ["none", "", "TemporaryError"],
+  "slow_answer" => ["none", "", "TemporaryError"],
+  "unknown_user" => ["none", "", "PermanentError"],
+  "refused_text" => ["none", "", "PermanentError"],
+}.freeze
+
+def certificate
+  key = OpenSSL::PKey::RSA.new(2048)
+  cert = OpenSSL::X509::Certificate.new
+  cert.version = 2
+  cert.serial = 1
+  cert.subject = cert.issuer = OpenSSL::X509::Name.parse("/CN=localhost")
+  cert.public_key = key.public_key
+  cert.not_before = Time.now - 60
+  cert.not_after = Time.now + 3600
+  ext = OpenSSL::X509::ExtensionFactory.new(cert, cert)
+  cert.add_extension(ext.create_extension("basicConstraints", "CA:TRUE", true))
+  cert.add_extension(ext.create_extension("subjectAltName", "DNS:localhost"))
+  cert.sign(key, OpenSSL::Digest::SHA256.new)
+  [cert, key]
+end
+
+CERT, KEY = certificate
+CONTEXT = OpenSSL::SSL::SSLContext.new
+CONTEXT.cert = CERT
+CONTEXT.key = KEY
+
+# One fake server: what it does depends on the case's name. Records what it heard, and over what.
+class FakeServer
+  attr_reader :heard, :mails, :port
+
+  def initialize(name, security)
+    @name = name
+    @security = security
+    @heard = []
+    @mails = []
+    @server = TCPServer.new("127.0.0.1", 0)
+    @port = @server.addr[1]
+    @thread = Thread.new { serve while true }
+    @thread.report_on_exception = false
+  end
+
+  def close
+    @server.close
+    @thread.kill
+  end
+
+  private
+
+  def upgrade(sock)
+    tls = OpenSSL::SSL::SSLSocket.new(sock, CONTEXT)
+    tls.sync_close = true
+    tls.accept
+    tls
+  end
+
+  def serve
+    sock = @server.accept
+    return sleep(3) if @name == "silent"
+    sock = upgrade(sock) if @security == "tls"
+    sock.write("220 fake ESMTP\r\n")
+    while (line = sock.gets)
+      secure = sock.is_a?(OpenSSL::SSL::SSLSocket)
+      @heard << [secure, line.chomp]
+      case line
+      when /\AEHLO/
+        offer = secure ? "AUTH PLAIN" : "STARTTLS"
+        offer = "SIZE 1000000" if @name == "no_tls" || @security == "none"
+        sock.write("250-fake\r\n250 #{offer}\r\n")
+      when /\ASTARTTLS/
+        sock.write(@name == "injected" ? "220 go\r\n550 injected\r\n" : "220 go\r\n")
+        sock = upgrade(sock)
+      when /\AAUTH PLAIN (\S+)/
+        sock.write($1.unpack1("m0") == "\0news\0secret" ? "235 ok\r\n" : "535 bad credentials\r\n")
+      when /\ARCPT/
+        answer = { "greylisted" => "450 try later", "unknown_user" => "550 no such user",
+                   "over_quota" => "550 daily quota exceeded" }.fetch(@name, "250 ok")
+        sock.write("#{answer}\r\n")
+      when /\ADATA/
+        sock.write("354 go on\r\n")
+        mail = +""
+        while (body = sock.gets) && body != ".\r\n"
+          mail << body
+        end
+        return if @name == "lost_answer"
+        @mails << mail unless @name == "refused_text"
+        sleep(2) if @name == "slow_answer"
+        sock.write(@name == "refused_text" ? "554 looks like spam\r\n" : "250 queued\r\n")
+      when /\AQUIT/
+        return if @name == "lost_goodbye"
+        sock.write("221 bye\r\n")
+        return
+      else
+        sock.write("250 ok\r\n")
+      end
+    end
+  rescue OpenSSL::SSL::SSLError, SystemCallError
+    nil
+  ensure
+    sock&.close
+  end
+end
+
+def check(label, command)
+  servers = CASES.to_h { |name, (security, _, _)| [name, FakeServer.new(name, security)] }
+  servers["closed"].close
+  failures = []
+  Dir.mktmpdir do |dir|
+    ca = File.join(dir, "ca.pem")
+    File.write(ca, CERT.to_pem)
+    cases = CASES.map { |name, (security, user, _)| "#{name}:#{servers[name].port}:#{security}:#{user}" }.join(",")
+    env = { "CASES" => cases, "SSL_CERT_FILE" => ca, "MAIL_DIR" => File.join(dir, "mail") }
+    out, err, status = Open3.capture3(env, *command, chdir: ROOT)
+    failures << "exit #{status.exitstatus}: #{err}" unless status.success?
+    outcomes = out.lines(chomp: true).to_h { |line| line.split("=", 2) }
+    CASES.each { |name, (_, _, want)| failures << "#{name}: #{outcomes[name].inspect}, not #{want}\n#{err[/^#{name}: .*/]}" unless outcomes[name] == want }
+    failures << "file: #{outcomes["file"]}" unless outcomes["file"] == "true b_.._c@example.com.eml 600"
+    failures << "a password in the errors:\n#{err}" if err.match?(/secret|#{["\0news\0secret"].pack("m0")}/)
+
+    env["CASES"] = "relay:#{servers["relay"].port}:starttls:news"
+    env["SSL_CERT_FILE"] = "/dev/null"
+    out, = Open3.capture3(env, *command, chdir: ROOT)
+    failures << "an untrusted certificate: #{out}" unless out.include?("relay=RelayError")
+  end
+
+  servers.each do |name, server|
+    clear = server.heard.reject { |secure, _| secure }.map(&:last)
+    failures << "#{name}: the password went out without TLS" if clear.any? { |line| line.start_with?("AUTH") }
+    want = CASES[name][2].start_with?("sent") ? 1 : 0
+    want = 1 if name == "slow_answer" # taken, but too late for us to know
+    failures << "#{name}: #{server.mails.length} mails, not #{want}" unless server.mails.length == want
+  end
+  relay = servers["relay"]
+  mail = relay.mails.first.to_s
+  %W[MAIL\ FROM:<news@example.com> RCPT\ TO:<ada@example.org>].each do |line|
+    failures << "never heard #{line}" unless relay.heard.include?([true, line])
+  end
+  texts = mail.scan(/base64\r\n\r\n(.*?)\r\n--/m).map { |part| part.first.unpack1("m").force_encoding("UTF-8") }
+  failures << "text arrived as #{texts.inspect}" unless texts == [".dot\r\nこんにちは", "<p>hi</p>"]
+  failures << "head arrived as #{mail[0, 200].inspect}" unless mail.start_with?("From: Ruby Spins <news@example.com>\r\nTo: ada@example.org\r\n")
+
+  [label, failures]
+ensure
+  servers&.each_value { |server| server.close rescue nil }
+end
+
+commands = { "CRuby" => ["ruby", "-Ilib", "integration/client.rb"] }
+unless ARGV.include?("--ruby-only")
+  FileUtils.mkdir_p(File.join(ROOT, "build"))
+  binary = File.join(ROOT, "build", "smtp_client")
+  system("spinel", "--strict-require", "--rbs", "sig", "--strict-rbs", "-I", "lib", "integration/client.rb", "-o", binary, chdir: ROOT) || abort("FAIL: the native client does not build")
+  commands["native"] = [binary]
+end
+
+results = commands.map { |label, command| Thread.new { check(label, command) } }.map(&:value)
+results.each do |label, failures|
+  puts failures.empty? ? "PASS #{label}: #{CASES.length + 2} mail checks" : "FAIL #{label}\n  #{failures.join("\n  ")}"
+end
+exit 1 if results.any? { |_, failures| failures.any? }
