@@ -176,8 +176,8 @@ def discover_package(root, options:)
   lib_file = File.join(root, "lib", "#{require_name}.rb")
   fail_verify("Missing canonical implementation file lib/#{require_name}.rb", options: options) unless File.exist?(lib_file)
 
-  lib_version = File.read(lib_file)[/^\s*VERSION\s*=\s*"([^"]+)"/, 1]
-  fail_verify("Could not parse VERSION from lib/#{require_name}.rb", options: options) unless lib_version
+  lib_version = File.read(File.join(File.dirname(lib_file), require_name, "version.rb"))[/^\s*VERSION\s*=\s*"([^"]+)"/, 1]
+  fail_verify("Could not parse VERSION from lib/#{require_name}/version.rb", options: options) unless lib_version
   if lib_version != toml_version
     fail_verify("Version mismatch: spin.toml has #{toml_version}, lib/#{require_name}.rb has #{lib_version}", options: options)
   end
