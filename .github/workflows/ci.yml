@@ -1,15 +1,21 @@
+# bin/verify and the mail checks on CRuby and native. Spinel is the revision that Road
 name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
-  schedule:
-    - cron: "0 6 * * 1"
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SPINEL_REV: f2b03e82c3dee7b9f02543b5b9d7d8f4e7e1b47c # Road 0.14.0
 
 jobs:
   verify:
@@ -19,54 +25,29 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-15]
-    steps:
-      - uses: actions/checkout@v6
-
-      - uses: ruby/setup-ruby@v1
-        with:
-          ruby-version: "3.4"
-
-      - uses: rubyspins/spinel-check@main # reads .spinel-version
-        with:
-          checkout: true
-          command: ""
-
-      - name: Install rbs
-        run: gem install --no-document rbs
-
-      - name: Print toolchain versions
-        run: |
-          ruby --version
-          bundle --version
-          rbs --version
-          spinel --version
-
-      - name: Run CRuby, RubyGems, Bundler, and Spinel parity verification
-        run: |
-          [ ! -x ./bin/compat-report-test ] || ./bin/compat-report-test
-          ./bin/verify --index
-
-  upstream-master:
-    name: Track upstream matz/spinel master (non-blocking)
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    continue-on-error: true
-    runs-on: ubuntu-latest
+    env:
+      LANG: en_US.UTF-8
+      SPINEL_ROOT: ${{ github.workspace }}/.spinel # actions/cache refuses paths with ..
     steps:
       - uses: actions/checkout@v6
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "3.4"
-      - name: Build upstream matz/spinel master
-        shell: bash
+      - id: spinel-cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.SPINEL_ROOT }}
+          key: spinel-${{ matrix.os }}-${{ env.SPINEL_REV }}
+      - name: Build Spinel if not cached
+        if: steps.spinel-cache.outputs.cache-hit != 'true'
         run: |
-          set -euo pipefail
-          git clone --depth 1 https://github.com/matz/spinel.git ~/spinel-master
-          cd ~/spinel-master
-          make deps
-          make -j"$(nproc)"
-          echo "${HOME}/spinel-master/bin" >> "${GITHUB_PATH}"
-      - run: gem install --no-document rbs
-      - name: Verify against upstream master
+          git clone --filter=blob:none https://github.com/rubyspins/spinel.git "$SPINEL_ROOT"
+          git -C "$SPINEL_ROOT" checkout --detach "$SPINEL_REV"
+          make -C "$SPINEL_ROOT" deps
+          make -C "$SPINEL_ROOT" -j4
+      - name: Install dependencies
         run: |
-          spinel --version
-          ./bin/verify --index
+          gem install --no-document rbs
+          bundle install
+      - run: ./bin/verify --index
+      - run: PATH="$SPINEL_ROOT/bin:$PATH" ./integration/smtp_check

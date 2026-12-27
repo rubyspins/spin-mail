@@ -86,7 +86,7 @@ security=ArgumentError: security must be :starttls, :tls or :none
 password without TLS=ArgumentError: a password needs TLS
 -- DKIM
 true
-DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed; d=example.com; s=s1; h=from:to:subject:date:message-id:list-unsubscribe:mime-version:content-type; bh=HASH; b=SIGNATURE
+DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed; d=example.com; s=s1; h=from: to: subject: date: message-id: list-unsubscribe: mime-version: content-type: from: to: cc: reply-to: subject: date: message-id: mime-version: content-type: content-transfer-encoding; bh=HASH; b=SIGNATURE
 body=true
 signature=true
 changed=false

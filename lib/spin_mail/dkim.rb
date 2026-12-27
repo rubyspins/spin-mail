@@ -7,6 +7,9 @@ module SpinMail
   # DKIM signatures (RFC 6376, rsa-sha256, relaxed/relaxed). Only needed when your relay doesn't
   # sign for your domain itself.
   class DKIM
+    # Listed once more than they occur, so that adding a second one on the way breaks the signature.
+    SEALED = %w[from to cc reply-to subject date message-id mime-version content-type content-transfer-encoding].freeze
+
     # A new key: [private key as PEM, value of the TXT record at SELECTOR._domainkey.DOMAIN].
     def self.generate_key(bits = 2048)
       key = OpenSSL::PKey::RSA.new(bits)
@@ -23,10 +26,10 @@ module SpinMail
 
     # Signs all headers and the body. Returns the message.
     def sign(message)
-      names = message.fields.map { |field| field[0].downcase }
+      names = message.fields.map { |field| field[0].downcase } + SEALED
       hash = [OpenSSL::Digest::SHA256.digest(canonical_body(message.body))].pack("m0")
       unsigned = "v=1; a=rsa-sha256; c=relaxed/relaxed; d=#{@domain}; s=#{@selector};\r\n " \
-                 "h=#{names.join(":")};\r\n bh=#{hash};\r\n b="
+                 "h=#{names.join(":\r\n ")};\r\n bh=#{hash};\r\n b="
       lines = message.fields.map { |field| canonical_header(field[0], field[1]) }
       lines << canonical_header("dkim-signature", unsigned)
       signature = @key.sign(OpenSSL::Digest::SHA256.new, lines.join("\r\n"))

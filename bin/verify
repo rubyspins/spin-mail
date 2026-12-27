@@ -350,7 +350,7 @@ Dir.mktmpdir("spin-gem-verify-") do |tmp|
   FileUtils.mkdir_p(gem_home)
   iso_env = {
     "GEM_HOME" => gem_home,
-    "GEM_PATH" => gem_home,
+    "GEM_PATH" => [gem_home, *Gem.path].join(File::PATH_SEPARATOR), # net-smtp comes from Ruby
     "BUNDLE_GEMFILE" => nil,
     "RUBYOPT" => nil,
   }

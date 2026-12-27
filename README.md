@@ -1,117 +1,71 @@
-# spin-mail
+# SpinMail
 
-A minimal, dependency-free Ruby gem template that works on **CRuby** (via RubyGems and Bundler) and **Spinel** (via `spin` packages and native AOT compilation) from day one.
+Build and send email from CRuby and native [Spinel](https://github.com/rubyspins/spinel) binaries.
 
-Built on top of upstream Spinel's library workflow (`spin new mylib --lib`) with RubyGems packaging, dual-spelling `Bundler.require` support, single-initialization checks, and cross-runtime parity verification.
+```ruby
+# Gemfile: gem "spin-mail"
+require "spin_mail"
 
-## Quick start
+mail = SpinMail::SMTP.new(host: "smtp.example.com", user: "app", password: ENV.fetch("SMTP_PASSWORD"))
 
-### Option A: Create a sibling gem locally
-
-```sh
-./bin/new-gem spin-slug          # Ruby Spins family name
-# or any independent name:
-./bin/new-gem my-library
+mail.deliver SpinMail::Message.new(
+  from: "Bookshop <hello@example.com>",
+  to: "ada@example.org",
+  subject: "Your order",
+  text: "It is on its way.",
+  html: "<p>It is on its way.</p>" # text, html or both
+)
 ```
 
-`bin/new-gem` creates a clean sibling directory (`../spin-slug`) without touching this template checkout, copying `.git`, or inheriting credentials.
+Bodies are plain strings: render them with `Road::Template`, ERB or anything else. Escape what users wrote in HTML.
 
-### Option B: GitHub "Use this template"
+`Message` also takes `reply_to:`, `message_id:`, `date:` and `headers: { "References" => "<1@example.com>" }`. Each message has one recipient. To write to many people, send each their own.
 
-After creating your repository from this template and cloning it locally, run the one-time in-place rename:
+## Where it goes
 
-```sh
-./bin/new-gem --in-place spin-slug
-```
-
-Then update the editable metadata in `spin-slug.gemspec`, `LICENSE`, and this `README.md`.
-
-### Verify both runtimes
-
-```sh
-./bin/verify
-```
-
-To emit a machine-readable compatibility report (including gem version, source digest, compiler repository and full revision, target, platform, adapter, entry points, commands, separated `compile`/`load`/`behavior`/`unsupported_or_skipped` stages, and outcome):
-
-```sh
-./bin/verify --spinel-root /path/to/spinel --report build/compat-report.json
-./bin/compat-report check build/compat-report.json --compiler-repo ... --compiler-rev ...
-./bin/compat-report table build/compat-report.json
-```
-
-`bin/verify` exits nonzero if any tool is missing, compilation fails, or CRuby and Spinel disagree:
-
-1. Checks version agreement across `spin.toml`, `lib/spin_mail.rb`, and `spin-mail.gemspec`.
-2. Runs `ruby -Ilib test/spin_mail_test.rb` and `spin test` against the committed `test/spin_mail_test.expected` snapshot (never silently regenerating snapshots).
-3. Validates `sig/` with `rbs -I sig validate` and builds the same test with Spinel seeded from it (`--rbs sig --strict-rbs`, C compiled with `-DSP_RBS_CHECK`), against the same snapshot.
-4. Builds and installs the `.gem` into an isolated `GEM_HOME`/`GEM_PATH`, runs `bundle install --local` with a plain `Gemfile` (`gem "spin-mail"`, no `require:` override), asserts `Bundler.require` defines the exact constant and version, and checks both require orders execute initialization exactly once, and checks the installed gem ships `sig/spin_mail.rbs`.
-5. Scaffolds an independent sibling Spinel app (`spin new consumer && spin add spin-mail --path ...`), tests each literal `require` spelling via `spin run`, and compares stdout and exit status against the installed CRuby gem.
-
-## Package layout (one implementation)
-
-| File | Responsibility |
+| | |
 | --- | --- |
-| `lib/spin_mail.rb` | Canonical `SpinMail` implementation |
-| `lib/spin-mail.rb` | `require_relative "spin_mail"` for plain `Bundler.require` |
-| `spin-mail.rb` | `require_relative "lib/spin_mail"` for `spin` package default `require "spin-mail"` |
-| `spin_mail.rb` | `require_relative "lib/spin_mail"` for explicit native `require "spin_mail"` |
-| `spin.toml` | Spinel package manifest (`[package]` name and version) |
-| `sig/spin_mail.rbs` | Handwritten RBS signatures for the public API, shipped in the gem |
-| `spin-mail.gemspec` | RubyGems package specification (works before first git commit) |
-| `test/spin_mail_test.rb` | Pure Spinel-compilable parity test (CRuby-only tooling stays in `bin/verify`) |
+| `SpinMail::SMTP` | A mail service or your own relay. Port 587 with STARTTLS, or `port: 465, security: :tls` |
+| `SpinMail::FileDelivery.new("tmp/mail")` | Development: one `.eml` file per message, which mail apps open |
+| `SpinMail::TestDelivery.new` | Tests: look at `messages` |
 
-For single-word gem names without hyphens (for example `mylib`), `bin/new-gem` omits the redundant hyphenated forwarding files automatically.
+All have `deliver(message)`. Write a class with that method for a service with an HTTP API.
 
-## Type signatures (RBS)
+For a local server without TLS, such as Mailpit: `SpinMail::SMTP.new(host: "localhost", port: 1025, security: :none)`. A password is never sent that way.
 
-Every gem made from this template ships handwritten RBS signatures for its public API in `sig/spin_mail.rbs` (`bin/new-gem` renames it with the gem). Editors and type checkers that read RBS pick them up from the installed gem, and `bin/verify` needs the `rbs` gem (`gem install rbs`) to validate them.
+## When it fails
 
-Spinel can take them too, with `--rbs`. It trusts a signature and emits native code from it, so a wrong signature is a wrong native program. Build with `--strict-rbs`: it refuses a build where the code contradicts a signature or silently drops one, which a plain `--rbs` build ignores. `-DSP_RBS_CHECK` in the C flags also aborts when a value reaches a signed slot with another type at run time. `bin/verify` builds the parity test that way:
+| Error | Means |
+| --- | --- |
+| `PermanentError` | This message will never be delivered, for example to an unknown address. Give up |
+| `TemporaryError` | Try again later |
+| `RelayError`, a `TemporaryError` | The server is down, its certificate is wrong or it refused the login. Pause the queue: no message is at fault |
 
-```sh
-spinel --strict-require --rbs sig --strict-rbs --cc="cc -DSP_RBS_CHECK" -I lib test/spin_mail_test.rb -o build/test/spin_mail_test_rbs
+Sending takes a second or so. Do it in a job, with [spin-jobs](https://github.com/rubyspins/spin-jobs) or [spin-kick](https://github.com/rubyspins/spin-kick). Put record ids in the job, not addresses or sign-in links. If the connection is lost before the server answers, a retry can deliver the message twice.
+
+## DKIM
+
+Most mail services sign for your domain. If yours doesn't:
+
+```ruby
+require "spin_mail/dkim"
+
+private_key, dns_record = SpinMail::DKIM.generate_key # record: TXT at s1._domainkey.example.com
+dkim = SpinMail::DKIM.new(domain: "example.com", selector: "s1", key: private_key)
+mail.deliver(dkim.sign(message))
 ```
 
-Conventions, from the Ruby Spins gems that adopted RBS:
+## Not included
 
-- Write the signature from the code, and change both together. Keep the run-time checks in the code: a signed build still passes nil and values whose type is known only at run time.
-- In Spinel, `untyped` (and a union such as `:a | :b`) pins a slot to a boxed value. An interface (`_Database`) or a generic method (`[T]`) is left to Spinel's own inference. Describe a dependency without signatures by an interface of the methods you call.
-- Where `--strict-rbs` refuses a value that comes out of an untyped source (a database row, a header), convert it at the source (`.to_i`) when the value stays the same, or declare the slot `untyped`.
-- `spinel_rbs_extract sig` prints the seed each signature becomes.
+Attachments, several recipients, addresses with non-ASCII characters, OAuth logins, and delivery straight to the recipient's server.
 
-## Compatibility & tested revisions
+## Verify
 
-Report only verified combinations here. Distinguish upstream `matz/spinel` releases from fork builds.
-
-| Runtime | Revision / tag | OS & arch | Compiler | Verified checks |
-| --- | --- | --- | --- | --- |
-| CRuby | `4.0.10` (`a704b7cd95`) | macOS arm64 | — | Direct test, isolated gem install, `Bundler.require`, dual-order load |
-| Spinel (fork pin) | `2026.11.29+5440` (`2cee0d012074`) | macOS arm64 | Apple clang 17.0.0 | `spin test`, sibling `--path` and `--git` consumer apps |
-| Spinel (upstream release) | `2026.12.22.1` (`955e161b4b8b`) | Linux amd64, macOS arm64 | System `cc` | Configured in `.spinel-version` (verified in CI) |
-
-### Upstream Spinel references (pinned to `2026.12.22.1`)
-
-- [Library workflow (`docs/spin.md`)](https://github.com/matz/spinel/blob/955e161b4b8b7ddd0b366c81505caae6a6588631/docs/spin.md#starting-a-library)
-- [Limitations (`docs/limitations.md`)](https://github.com/matz/spinel/blob/955e161b4b8b7ddd0b366c81505caae6a6588631/docs/limitations.md)
-- [`require` resolution (`docs/require.md`)](https://github.com/matz/spinel/blob/955e161b4b8b7ddd0b366c81505caae6a6588631/docs/require.md)
-- [Upstream contribution guidance (`CONTRIBUTING.md`)](https://github.com/matz/spinel/blob/955e161b4b8b7ddd0b366c81505caae6a6588631/CONTRIBUTING.md)
-
-### Known gaps
-
-- `spin` resolves package root requires relative to the package root, while RubyGems/Bundler resolves from `lib/`. Keeping the thin root and `lib/` forwarding files bridges both worlds with one implementation.
-- Dynamic `require` expressions and runtime `$LOAD_PATH` mutations are unsupported under Spinel AOT (`--strict-require` / `spin build`); keep every `require` literal.
-- Publishing to `spin-index` stays manual.
-
-## Releasing
-
-Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`: it pushes the gem to RubyGems and creates the GitHub release from `CHANGELOG.md`, so the two never drift.
-
-Before the first release:
-
-1. Add a [pending trusted publisher](https://rubygems.org/profile/oidc/pending_trusted_publishers) for the gem: this repository, workflow `release.yml`, no environment.
-2. Set the repository variable `RUBYGEMS_OWNER` to the account ID that page shows: `gh variable set RUBYGEMS_OWNER --body ID`. RubyGems refuses to create a gem without it.
+```sh
+SPINEL_ROOT=/path/to/spinel bin/verify        # same results on CRuby and native
+PATH=/path/to/spinel/bin:$PATH integration/smtp_check # against fake mail servers with TLS
+```
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT

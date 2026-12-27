@@ -71,6 +71,8 @@ module SpinMail
 
   # require "spin_mail/dkim"
   class DKIM
+    SEALED: Array[String]
+
     def self.generate_key: (?Integer bits) -> Array[String]
     def initialize: (domain: String, selector: String, key: String) -> void
     def sign: (Message message) -> Message
