@@ -1,5 +1,3 @@
-# frozen_string_literal: true
-
 # Sends one message per case to the servers that integration/smtp_check starts, and prints the outcomes.
 # CASES is "name:port:security:user,..."; the password is always "secret" but for the case "wrong".
 require "spin_mail"
