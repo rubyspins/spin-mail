@@ -1,6 +1,4 @@
 #!/usr/bin/env ruby
-# frozen_string_literal: true
-
 # Sends mail with SpinMail::SMTP to fake servers on this machine, on CRuby and as a native binary,
 # and checks both against the same expected outcomes. Needs spinel on PATH, or --ruby-only.
 require "fileutils"
@@ -180,6 +178,8 @@ ensure
   end
 end
 
+# The programs it runs freeze their string literals, as Spinel does.
+ENV["RUBYOPT"] = [ENV["RUBYOPT"], "--enable-frozen-string-literal"].compact.join(" ")
 commands = { "CRuby" => ["ruby", "-Ilib", "integration/client.rb"] }
 unless ARGV.include?("--ruby-only")
   FileUtils.mkdir_p(File.join(ROOT, "build"))
