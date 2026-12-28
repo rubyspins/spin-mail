@@ -32,16 +32,14 @@ module SpinMail
                  "h=#{names.join(":\r\n ")};\r\n bh=#{hash};\r\n b="
       lines = message.fields.map { |field| canonical_header(field[0], field[1]) }
       lines << canonical_header("dkim-signature", unsigned)
-      signature = @key.sign(OpenSSL::Digest::SHA256.new, lines.join("\r\n"))
+      signature = @key.sign(OpenSSL::Digest.new("SHA256"), lines.join("\r\n"))
       message.signature = unsigned + [signature].pack("m54").chomp.gsub("\n", "\r\n ")
       message
     end
 
     private
 
-    def canonical_header(name, value)
-      "#{name.downcase}:#{value.gsub(/[ \t\r\n]+/, " ").strip}"
-    end
+    def canonical_header(name, value) = "#{name.downcase}:#{value.gsub(/[ \t\r\n]+/, " ").strip}"
 
     # Our bodies are base64 and MIME lines, but this follows the RFC for any text.
     def canonical_body(body)

@@ -5,7 +5,7 @@ module SpinMail
   # breaks or brackets, so it can't add SMTP commands or headers.
   # The error does not repeat the address: queues and logs keep error messages.
   class Address
-    PLAIN = /\A[A-Za-z0-9.!#$%&'*+\/=?^_`{|}~-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?\z/
+    PLAIN = %r{\A[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?\z}
 
     attr_reader :name, :email
 
@@ -13,16 +13,19 @@ module SpinMail
       value = text.to_s.strip
       open = value.rindex("<")
       return new(value) if open.nil? || !value.end_with?(">")
+
       new(value[(open + 1)...-1].to_s, unquote(value[0, open].to_s.strip))
     end
 
     def self.unquote(name)
       return name unless name.length >= 2 && name.start_with?("\"") && name.end_with?("\"")
-      name[1...-1].to_s.gsub(/\\(.)/) { $1.to_s }
+
+      name[1...-1].to_s.gsub(/\\(.)/) { ::Regexp.last_match(1).to_s }
     end
 
     def initialize(email, name = "")
       raise InvalidAddress, "not an email address" unless PLAIN.match?(email)
+
       @email = email
       @name = Header.clean(name)
     end
@@ -32,6 +35,7 @@ module SpinMail
     # The form for a header, with the name quoted or encoded when it needs to be.
     def to_s
       return @email if @name.empty?
+
       "#{shown_name} <#{@email}>"
     end
 
@@ -39,7 +43,8 @@ module SpinMail
 
     def shown_name
       return Header.encode(@name) unless @name.ascii_only? && !@name.include?("=?")
-      return @name if @name.match?(/\A[A-Za-z0-9 !#$%&'*+\/=?^_`{|}~-]+\z/)
+      return @name if @name.match?(%r{\A[A-Za-z0-9 !#$%&'*+/=?^_`{|}~-]+\z})
+
       "\"#{@name.gsub(/["\\]/) { |char| "\\#{char}" }}\""
     end
   end

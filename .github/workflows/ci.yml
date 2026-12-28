@@ -19,6 +19,9 @@ env:
   SPINEL_REV: f2b03e82c3dee7b9f02543b5b9d7d8f4e7e1b47c # Road 0.14.0
 
 jobs:
+  lint:
+    uses: rubyspins/.github/.github/workflows/lint.yml@main
+
   verify:
     name: Verify (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

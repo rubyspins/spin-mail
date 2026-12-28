@@ -11,10 +11,10 @@ ENV.fetch("CASES").split(",").each do |entry|
   mode = :none if security == "none"
   host = name == "other_name" ? "127.0.0.1" : "localhost"
   begin
-    smtp = SpinMail::SMTP.new(host: host, port: port.to_i, user: user.to_s, password: name == "wrong" ? "bad" : "secret",
-                              security: mode, open_timeout: 2, read_timeout: 1)
+    smtp = SpinMail::SMTP.new(host:, port: port.to_i, user: user.to_s, password: name == "wrong" ? "bad" : "secret",
+      security: mode, open_timeout: 2, read_timeout: 1)
     message = SpinMail::Message.new(from: "Ruby Spins <news@example.com>", to: "ada@example.org", subject: "ルビー",
-                                    text: ".dot\nこんにちは", html: "<p>hi</p>", message_id: "#{name}@example.com")
+      text: ".dot\nこんにちは", html: "<p>hi</p>", message_id: "#{name}@example.com")
     puts "#{name}=sent #{smtp.deliver(message)}"
   rescue SpinMail::Error => e
     kind = "Error"

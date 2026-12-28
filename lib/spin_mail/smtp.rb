@@ -15,6 +15,7 @@ module SpinMail
       raise ArgumentError, "SMTP host is empty" if host.empty?
       raise ArgumentError, "security must be :starttls, :tls or :none" unless %i[starttls tls none].include?(security)
       raise ArgumentError, "a password needs TLS" if security == :none && !user.empty?
+
       @host = host
       @port = port
       @user = user
@@ -62,6 +63,7 @@ module SpinMail
     rescue Net::SMTPFatalError, Net::SMTPSyntaxError => e
       # Relays also answer 5xx when the account is over its quota.
       raise TemporaryError, e.message.strip if e.message.match?(/quota|rate limit/i)
+
       raise PermanentError, e.message.strip
     rescue Net::ProtocolError, OpenSSL::SSL::SSLError, SystemCallError, Timeout::Error, IOError => e
       raise TemporaryError, e.message.strip
