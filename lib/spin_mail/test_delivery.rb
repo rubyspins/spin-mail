@@ -5,9 +5,7 @@ module SpinMail
   class TestDelivery
     attr_reader :messages
 
-    def initialize
-      @messages = []
-    end
+    def initialize = @messages = []
 
     def deliver(message)
       @messages << message

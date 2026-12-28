@@ -7,14 +7,13 @@ module SpinMail
     ENCODED_BYTES = 39 # of UTF-8 in one encoded word, so "Subject: " still fits before it
 
     # Line breaks and other control characters become spaces, so text can't start a new header.
-    def self.clean(text)
-      text.to_s.scrub.gsub(/[\x00-\x1f\x7f]+/, " ").strip
-    end
+    def self.clean(text) = text.to_s.scrub.gsub(/[\x00-\x1f\x7f]+/, " ").strip
 
     # Free text, such as a subject.
     def self.text(value)
       clean = clean(value)
       return clean if clean.ascii_only? && !clean.include?("=?") && !clean.match?(/[^ ]{#{WIDTH - 10},}/)
+
       encode(clean)
     end
 
