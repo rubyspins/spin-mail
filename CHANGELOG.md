@@ -3,6 +3,7 @@
 ## Unreleased
 
 - The code says `# strict: true`: [spin-lint](https://github.com/rubyspins/spin-lint) refuses dynamic execution that isn't declared. `sig/` now covers `Header` and `Address.unquote`. The gem's behavior does not change.
+- Needs Ruby 3.4 or later. Ruby 3.2 has reached the end of its life, and 3.3 does in March 2027.
 
 ## 0.1.1 (2026-12-28)
 
