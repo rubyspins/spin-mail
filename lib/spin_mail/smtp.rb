@@ -1,4 +1,5 @@
 # frozen_string_literal: true
+# strict: true
 
 require "net/smtp"
 require "openssl"
@@ -33,7 +34,7 @@ module SpinMail
       begin
         send_message(smtp, message)
       ensure
-        close(smtp)
+        quit(smtp)
       end
       message.message_id
     end
@@ -51,26 +52,29 @@ module SpinMail
       end
       smtp
     rescue Net::SMTPAuthenticationError => e
-      raise RelayError, "#{@host} refused the login: #{e.message.strip}"
+      raise RelayError, "#{@host} refused the login: #{reason(e)}"
     rescue OpenSSL::SSL::SSLError => e
       raise RelayError, "TLS with #{@host} failed: #{e.message}"
     rescue Net::ProtocolError, SystemCallError, SocketError, Timeout::Error, IOError => e
-      raise RelayError, "can't use #{@host}:#{@port}: #{e.message.strip}"
+      raise RelayError, "can't use #{@host}:#{@port}: #{reason(e)}"
     end
 
     def send_message(smtp, message)
       smtp.send_message(message.to_s, message.from.email, message.to.email)
     rescue Net::SMTPFatalError, Net::SMTPSyntaxError => e
       # Relays also answer 5xx when the account is over its quota.
-      raise TemporaryError, e.message.strip if e.message.match?(/quota|rate limit/i)
+      raise TemporaryError, reason(e) if e.message.match?(/quota|rate limit/i)
 
-      raise PermanentError, e.message.strip
+      raise PermanentError, reason(e)
     rescue Net::ProtocolError, OpenSSL::SSL::SSLError, SystemCallError, Timeout::Error, IOError => e
-      raise TemporaryError, e.message.strip
+      raise TemporaryError, reason(e)
     end
 
+    # strict: allow an error of any class may override message
+    def reason(error) = error.message.strip
+
     # The message is already accepted or refused, so a failed goodbye changes nothing.
-    def close(smtp)
+    def quit(smtp)
       smtp.finish
     rescue Net::ProtocolError, OpenSSL::SSL::SSLError, SystemCallError, Timeout::Error, IOError
       nil

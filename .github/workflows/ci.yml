@@ -55,4 +55,5 @@ jobs:
           gem install --no-document rbs
           bundle install
       - run: ./bin/verify --index
+      - run: PATH="$SPINEL_ROOT/bin:$PATH" bin/strict
       - run: PATH="$SPINEL_ROOT/bin:$PATH" ./integration/smtp_check

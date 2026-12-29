@@ -1,4 +1,5 @@
 # frozen_string_literal: true
+# strict: true
 
 module SpinMail
   # "a@example.com" or "Name <a@example.com>". The address must be ASCII and hold no spaces, line

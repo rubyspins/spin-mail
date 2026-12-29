@@ -1,4 +1,5 @@
 # frozen_string_literal: true
+# strict: true
 
 module SpinMail
   # Header values: one line, ASCII, and folded to a length every server takes.

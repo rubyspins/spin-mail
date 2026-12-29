@@ -1,4 +1,5 @@
 # frozen_string_literal: true
+# strict: true
 
 require "openssl"
 require_relative "../spin_mail"
@@ -26,6 +27,7 @@ module SpinMail
 
     # Signs all headers and the body. Returns the message.
     def sign(message)
+      # strict: allow a field is a [name, value] pair, and a list of lists has no typed form
       names = message.fields.map { |field| field[0].downcase } + SEALED
       hash = [OpenSSL::Digest::SHA256.digest(canonical_body(message.body))].pack("m0")
       unsigned = "v=1; a=rsa-sha256; c=relaxed/relaxed; d=#{@domain}; s=#{@selector};\r\n " \

@@ -1,4 +1,5 @@
 # frozen_string_literal: true
+# strict: true
 
 require "fileutils"
 require "securerandom"
