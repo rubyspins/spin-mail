@@ -25,9 +25,22 @@ module SpinMail
     attr_reader email: String
 
     def self.parse: (String text) -> Address
+    def self.unquote: (String name) -> String
     def initialize: (String email, ?String name) -> void
     def domain: () -> String
     def to_s: () -> String
+  end
+
+  # Header values: one line, ASCII, and folded.
+  module Header
+    WIDTH: Integer
+    ENCODED_BYTES: Integer
+
+    def self.clean: (String text) -> String
+    def self.text: (String value) -> String
+    def self.encode: (String text) -> String
+    def self.word: (String chunk) -> String
+    def self.line: (String name, String value) -> String
   end
 
   class Message
@@ -55,6 +68,10 @@ module SpinMail
     def initialize: (host: String, ?port: Integer, ?user: String, ?password: String, ?security: Symbol,
                      ?helo: String, ?open_timeout: Integer, ?read_timeout: Integer) -> void
     def deliver: (Message message) -> String
+
+    private
+
+    def reason: (Exception error) -> String
   end
 
   class FileDelivery
@@ -76,5 +93,9 @@ module SpinMail
     def self.generate_key: (?Integer bits) -> Array[String]
     def initialize: (domain: String, selector: String, key: String) -> void
     def sign: (Message message) -> Message
+
+    private
+
+    def canonical_header: (String name, String value) -> String
   end
 end

@@ -1,4 +1,5 @@
 # frozen_string_literal: true
+# strict: true
 
 module SpinMail
   class Error < StandardError; end

@@ -1,4 +1,5 @@
 # frozen_string_literal: true
+# strict: true
 
 module SpinMail
   # For tests: keeps the messages in memory.

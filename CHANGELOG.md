@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The code says `# strict: true`: [spin-lint](https://github.com/rubyspins/spin-lint) refuses dynamic execution that isn't declared. `sig/` now covers `Header` and `Address.unquote`. The gem's behavior does not change.
+
 ## 0.1.1 (2026-12-28)
 
 - The code is formatted with [spin-lint](https://github.com/rubyspins/spin-lint). The gem's behavior does not change.
