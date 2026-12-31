@@ -1,4 +1,3 @@
-# frozen_string_literal: true
 # strict: true
 
 # Builds and sends email, on CRuby and Spinel. DKIM is separate: require "spin_mail/dkim".
