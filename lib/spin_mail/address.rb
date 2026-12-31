@@ -1,5 +1,3 @@
-# frozen_string_literal: true
-
 module SpinMail
   # "a@example.com" or "Name <a@example.com>". The address must be ASCII and hold no spaces, line
   # breaks or brackets, so it can't add SMTP commands or headers.
